@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d0d0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AutoSvc">
+<meta name="description" content="Toyota Mark X 4GR-FSE Service Manager — PNG Edition">
+<title>Auto Service Manager — Mark X</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏎️</text></svg>">
+<link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiQXV0byBTZXJ2aWNlIE1hbmFnZXIiLCJzaG9ydF9uYW1lIjoiQXV0b1N2YyIsInN0YXJ0X3VybCI6Ii4iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjMGQwZDBkIiwidGhlbWVfY29sb3IiOiIjMGQwZDBkIn0=">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body,#root{height:100%;width:100%;overflow:hidden}
+body{background:#0d0d0d;color:#e0e0e0;font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased}
+input,select,textarea,button{font-family:inherit;outline:none}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:#111}
+::-webkit-scrollbar-thumb{background:#333;border-radius:2px}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.fade-in{animation:fadeIn .3s ease}
+.slide-up{animation:slideUp .25s ease}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+'use strict';
+const e=React.createElement,{useState,useEffect,useCallback,useRef}=React;
+
+// ════════════════ CONFIG ════════════════
+const SK="pisc-auto-svc-v2",VER="2.0.0";
+
+const DEF_VEH={id:"v1",name:"Toyota Mark X",model:"Mark X GRX130 Sedan (RWD)",engine:"4GR-FSE 2.5L V6 Direct Injection (Eng# 4GR-0746430)",year:"2004",rego:"CBN 043",vin:"GRX130-6042716",color:"White",drive:"RWD",odometer:0,oilCapChange:"5.9L",oilCapFilter:"6.3L",oilGrade:"5W-30 / 10W-30 (PNG)"};
+
+const DEF_SVC=[
+{id:"s1",name:"Engine Oil & Filter (6.3L — 5W-30/10W-30)",ik:5000,im:6,cat:"engine",crit:1},
+{id:"s2",name:"Air Filter Element",ik:20000,im:12,cat:"engine",crit:0},
+{id:"s3",name:"Spark Plugs (6x Iridium)",ik:60000,im:48,cat:"engine",crit:0},
+{id:"s4",name:"Drive Belt (Serpentine)",ik:80000,im:48,cat:"engine",crit:1},
+{id:"s5",name:"Coolant Flush (Toyota Super LLC)",ik:40000,im:24,cat:"cooling",crit:1},
+{id:"s6",name:"Transmission Fluid (ATF WS)",ik:60000,im:48,cat:"trans",crit:1},
+{id:"s7",name:"Brake Fluid",ik:40000,im:24,cat:"brakes",crit:1},
+{id:"s8",name:"Brake Pads — Front",ik:40000,im:30,cat:"brakes",crit:1},
+{id:"s9",name:"Brake Pads — Rear",ik:50000,im:36,cat:"brakes",crit:1},
+{id:"s10",name:"Battery Inspection/Replace",ik:0,im:36,cat:"elec",crit:1},
+{id:"s11",name:"Cabin/Pollen Filter",ik:15000,im:12,cat:"hvac",crit:0},
+{id:"s12",name:"Fuel Filter",ik:80000,im:48,cat:"fuel",crit:0},
+{id:"s13",name:"Timing Chain Inspection",ik:150000,im:0,cat:"engine",crit:1},
+{id:"s14",name:"Tyre Rotation",ik:10000,im:6,cat:"tyres",crit:0},
+{id:"s15",name:"Wheel Alignment",ik:20000,im:12,cat:"tyres",crit:0},
+{id:"s16",name:"Power Steering Fluid",ik:60000,im:36,cat:"steer",crit:0},
+];
+
+const CATS={
+engine:{l:"Engine",c:"#E74C3C",i:"⚙️"},cooling:{l:"Cooling",c:"#3498DB",i:"❄️"},
+trans:{l:"Transmission",c:"#E67E22",i:"🔧"},brakes:{l:"Brakes",c:"#9B59B6",i:"🛑"},
+elec:{l:"Electrical",c:"#F1C40F",i:"⚡"},hvac:{l:"HVAC",c:"#1ABC9C",i:"🌬️"},
+fuel:{l:"Fuel",c:"#2ECC71",i:"⛽"},tyres:{l:"Tyres",c:"#34495E",i:"🛞"},
+steer:{l:"Steering",c:"#D35400",i:"🔁"},other:{l:"Other",c:"#95A5A6",i:"📦"}
+};
+const DTC_SYS=["P — Powertrain","B — Body","C — Chassis","U — Network"];
+
+// ════════════════ HELPERS ════════════════
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const fd=d=>d?new Date(d).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"—";
+const fk=v=>v?"K "+Number(v).toLocaleString("en",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
+const db=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
+const td=()=>new Date().toISOString().split("T")[0];
+const nl=n=>n?Number(n).toLocaleString():"0";
+
+// ════════════════ STORAGE (localStorage) ════════════════
+function loadData(){try{const s=localStorage.getItem(SK);return s?JSON.parse(s):null}catch(e){return null}}
+function saveData(d){try{localStorage.setItem(SK,JSON.stringify(d))}catch(e){console.error("Save failed",e)}}
+function getDefault(){return{v:VER,vehicles:[{...DEF_VEH}],av:"v1",svcItems:[...DEF_SVC],svcHist:[],parts:[],repairs:[],diag:[]}}
+
+// ════════════════ SERVICE CALC ════════════════
+function calcSvc(data,veh){
+const odo=Number(veh.odometer)||0;
+return data.svcItems.map(si=>{
+const hist=data.svcHist.filter(h=>h.sid===si.id&&h.vid===veh.id);
+const last=hist.sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
+const lk=last?Number(last.odo):0,ld=last?last.date:null;
+const ks=odo-lk,ds=ld?db(ld,new Date()):9999;
+const ko=si.ik>0?ks>=si.ik:false,mo=si.im>0?ds>=si.im*30:false;
+const ksn=si.ik>0?ks>=si.ik*.85:false,msn=si.im>0?ds>=si.im*30*.85:false;
+return{...si,ld,lk,over:ko||mo,soon:ksn||msn};
+}).sort((a,b)=>(b.over-a.over)||(b.soon-a.soon)||(b.crit-a.crit));
+}
+
+// ════════════════ STYLES ════════════════
+const S={
+app:{minHeight:"100vh",display:"flex",flexDirection:"column",maxWidth:480,margin:"0 auto",position:"relative",background:"#0d0d0d"},
+hdr:{padding:"12px 16px",background:"linear-gradient(180deg,#1a1a1a,#111)",borderBottom:"1px solid #222",display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,zIndex:100},
+logo:{width:36,height:36,borderRadius:8,background:"linear-gradient(135deg,#E74C3C,#C0392B)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18},
+htitle:{fontSize:12,fontWeight:800,letterSpacing:2,color:"#fff"},
+hsub:{fontSize:10,color:"#888",marginTop:2,cursor:"pointer"},
+odo:{background:"#1a1a1a",border:"1px solid #333",borderRadius:8,padding:"6px 10px",display:"flex",flexDirection:"column",alignItems:"center",fontSize:12,cursor:"pointer",fontFamily:"monospace"},
+main:{flex:1,paddingBottom:80,overflowY:"auto"},
+pg:{padding:16},
+nav:{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:480,background:"linear-gradient(180deg,#1a1a1a,#111)",borderTop:"1px solid #222",display:"flex",justifyContent:"space-around",padding:"6px 0 10px",zIndex:100},
+nb:{background:"none",border:"none",color:"#666",display:"flex",flexDirection:"column",alignItems:"center",padding:"4px 12px",cursor:"pointer",borderRadius:8,fontSize:10},
+nba:{color:"#E74C3C"},
+sg:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12},
+sc:{background:"#151515",border:"1px solid #222",borderRadius:10,padding:14,cursor:"pointer"},
+ms:{background:"#151515",border:"1px solid #222",borderRadius:8,padding:10,textAlign:"center"},
+li:{background:"#151515",border:"1px solid #1e1e1e",borderRadius:8,padding:"12px 14px",marginBottom:6,display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,cursor:"pointer"},
+bd:{fontSize:9,fontWeight:800,padding:"3px 8px",borderRadius:4,letterSpacing:1},
+ab:{background:"#E74C3C",color:"#fff",border:"none",borderRadius:8,padding:"8px 16px",fontSize:12,fontWeight:700,cursor:"pointer",letterSpacing:1,whiteSpace:"nowrap"},
+lb:{background:"#E74C3C",color:"#fff",border:"none",borderRadius:6,padding:"5px 12px",fontSize:10,fontWeight:700,cursor:"pointer",letterSpacing:1},
+si:{width:"100%",padding:"10px 14px",background:"#151515",border:"1px solid #333",borderRadius:8,color:"#e0e0e0",fontSize:13,marginBottom:12,boxSizing:"border-box"},
+fc:{background:"#151515",border:"1px solid #222",borderRadius:10,padding:16},
+fl:{display:"block",fontSize:10,color:"#888",letterSpacing:1,marginBottom:4,textTransform:"uppercase"},
+fi:{width:"100%",padding:"10px 12px",background:"#0d0d0d",border:"1px solid #333",borderRadius:6,color:"#e0e0e0",fontSize:13,boxSizing:"border-box",fontFamily:"inherit"},
+mo:{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,.85)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"},
+mc:{background:"#1a1a1a",borderRadius:"16px 16px 0 0",width:"100%",maxWidth:480,maxHeight:"85vh",display:"flex",flexDirection:"column"},
+mh:{padding:"16px 20px",borderBottom:"1px solid #222",display:"flex",justifyContent:"space-between",alignItems:"center"},
+mb:{padding:"16px 20px",overflowY:"auto",flex:1},
+mf:{padding:"12px 20px 20px",borderTop:"1px solid #222",display:"flex",justifyContent:"flex-end",gap:8},
+mx:{background:"none",border:"none",color:"#888",fontSize:18,cursor:"pointer",padding:"4px 8px"}
+};
+
+// ════════════════ COMPONENTS ════════════════
+function SecT({t}){return e("div",{style:{fontSize:11,letterSpacing:3,color:"#E74C3C",fontWeight:700,textTransform:"uppercase",marginBottom:12,fontFamily:"monospace"}},t)}
+function Empty({i,m}){return e("div",{style:{textAlign:"center",padding:"40px 20px",color:"#555"}},e("div",{style:{fontSize:40,marginBottom:12}},i),e("div",{style:{fontSize:13}},m))}
+function Badge({type}){const m={danger:["OVERDUE","#E74C3C"],warn:["DUE SOON","#F39C12"],ok:["OK","#2ECC71"]};const[t,c]=m[type]||m.ok;return e("span",{style:{...S.bd,background:c+"22",color:c}},t)}
+
+// ════════════════ MODAL ════════════════
+function Modal({cfg,onClose}){
+const[v,sv]=useState(()=>{const o={};(cfg.fields||[]).forEach(f=>{o[f.k]=f.def??""});return o});
+const save=()=>{cfg.onSave&&cfg.onSave(v);onClose()};
+return e("div",{style:S.mo,onClick:onClose,className:"fade-in"},
+e("div",{style:S.mc,onClick:ev=>ev.stopPropagation(),className:"slide-up"},
+e("div",{style:S.mh},e("h3",{style:{margin:0,fontSize:16,fontWeight:700}},cfg.title),e("button",{style:S.mx,onClick:onClose},"✕")),
+e("div",{style:S.mb},(cfg.fields||[]).map(f=>
+e("div",{key:f.k,style:{marginBottom:14}},
+e("label",{style:S.fl},f.label),
+f.type==="textarea"?e("textarea",{value:v[f.k]||"",onChange:ev=>sv({...v,[f.k]:ev.target.value}),style:{...S.fi,minHeight:60,resize:"vertical"},rows:3}):
+f.type==="select"?e("select",{value:v[f.k]||"",onChange:ev=>sv({...v,[f.k]:ev.target.value}),style:S.fi},(f.opts||[]).map(o=>e("option",{key:o.v,value:o.v},o.l))):
+f.type==="toggle"?e("button",{onClick:()=>sv({...v,[f.k]:!v[f.k]}),style:{...S.lb,background:v[f.k]?"#E74C3C":"#333",width:80}},v[f.k]?"YES":"NO"):
+e("input",{type:f.type||"text",value:v[f.k]||"",onChange:ev=>sv({...v,[f.k]:ev.target.value}),style:S.fi})
+))),
+e("div",{style:S.mf},
+e("button",{style:{...S.lb,background:"#333",padding:"10px 24px"},onClick:onClose},"Cancel"),
+e("button",{style:{...S.ab,padding:"10px 24px"},onClick:save},"Save")
+)));
+}
+
+// ════════════════ DASHBOARD ════════════════
+function Dash({data,veh,go}){
+const tp=data.parts.length,tr=data.repairs.length;
+const td2=data.diag.filter(d=>d.st==="active").length;
+const ts=[...data.parts,...data.repairs].reduce((s,r)=>s+(Number(r.cost)||0),0);
+const up=calcSvc(data,veh);
+const recent=[...data.repairs,...data.parts].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+return e("div",{style:S.pg,className:"fade-in"},
+e(SecT,{t:"Overview"}),
+e("div",{style:S.sg},
+...[["📅","Service Items",data.svcItems.length,"#3498DB","schedule"],["📦","Parts",tp,"#2ECC71","parts"],["🔧","Repairs",tr,"#E67E22","repairs"],["⚠️","Active DTCs",td2,td2>0?"#E74C3C":"#95A5A6","diagnostics"]].map(([i,l,v,c,t])=>
+e("div",{key:l,style:S.sc,onClick:()=>go(t)},e("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:8}},e("span",{style:{fontSize:20}},i),e("span",{style:{fontSize:10,letterSpacing:2,color:"#999",textTransform:"uppercase"}},l)),e("div",{style:{fontSize:32,fontWeight:800,color:c}},v))
+)),
+e("div",{style:S.sg},e("div",{style:{...S.sc,gridColumn:"1/-1",background:"linear-gradient(135deg,#1a1a2e,#16213e)"}},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},
+e("div",null,e("div",{style:{fontSize:11,color:"#aaa",letterSpacing:2,marginBottom:4}},"TOTAL EXPENDITURE"),e("div",{style:{fontSize:28,fontWeight:800,color:"#F1C40F"}},fk(ts))),
+e("div",{style:{fontSize:36}},"💰")))),
+// Oil ref card
+e("div",{style:{...S.sc,marginBottom:16,background:"#111",border:"1px solid #2a2a2a"}},
+e("div",{style:{fontSize:10,letterSpacing:2,color:"#E74C3C",fontWeight:700,marginBottom:10}},"⛽ OIL QUICK REFERENCE — 4GR-FSE"),
+e("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}},
+...[["Grade (PNG)",veh.oilGrade||"5W-30","#F1C40F"],["Drain Only",veh.oilCapChange||"5.9L","#3498DB"],["With Filter",veh.oilCapFilter||"6.3L","#2ECC71"]].map(([l,v,c])=>
+e("div",{key:l,style:{textAlign:"center"}},e("div",{style:{fontSize:10,color:"#888"}},l),e("div",{style:{fontSize:14,fontWeight:700,color:c,marginTop:2}},v))
+))),
+e(SecT,{t:"Upcoming / Overdue Services"}),
+up.length===0?e(Empty,{i:"✅",m:"No upcoming services. Log service history to enable tracking."}):
+up.slice(0,6).map(s=>e("div",{key:s.id,style:{...S.li,borderLeft:"4px solid "+(s.over?"#E74C3C":s.soon?"#F39C12":"#2ECC71")}},
+e("div",{style:{flex:1}},e("div",{style:{fontWeight:600,fontSize:13}},s.name),e("div",{style:{fontSize:11,color:"#888",marginTop:2}},s.ld?"Last: "+fd(s.ld)+" @ "+nl(s.lk)+" km":"Never serviced")),
+e("div",{style:{textAlign:"right"}},e(Badge,{type:s.over?"danger":s.soon?"warn":"ok"}))
+)),
+e(SecT,{t:"Recent Activity"}),
+recent.length===0?e(Empty,{i:"📝",m:"No activity yet. Start logging repairs and parts."}):
+recent.map(r=>e("div",{key:r.id,style:S.li},e("div",{style:{flex:1}},e("div",{style:{fontWeight:600,fontSize:13}},r.name||r.desc),e("div",{style:{fontSize:11,color:"#888"}},fd(r.date))),e("div",{style:{fontWeight:700,color:"#F1C40F",fontSize:13}},fk(r.cost))))
+);
+}
+
+// ════════════════ SERVICE SCHEDULE ════════════════
+function Sched({data,veh,save,openM}){
+const up=calcSvc(data,veh);
+const logSvc=(si)=>{openM({title:"Log: "+si.name,fields:[
+{k:"date",label:"Date",type:"date",def:td()},{k:"odo",label:"Odometer (km)",type:"number",def:veh.odometer},
+{k:"cost",label:"Cost (PGK)",type:"number",def:""},{k:"mech",label:"Mechanic / Workshop",type:"text",def:""},
+{k:"notes",label:"Notes",type:"textarea",def:""}
+],onSave:v=>{
+const h={id:uid(),sid:si.id,vid:veh.id,...v};
+const no=Math.max(Number(veh.odometer),Number(v.odo)||0);
+const nv=data.vehicles.map(x=>x.id===veh.id?{...x,odometer:no}:x);
+save({...data,svcHist:[...data.svcHist,h],vehicles:nv});
+}})};
+const addCustom=()=>{openM({title:"Add Custom Service Item",fields:[
+{k:"name",label:"Service Name",type:"text",def:""},{k:"ik",label:"Interval (km)",type:"number",def:""},
+{k:"im",label:"Interval (months)",type:"number",def:""},
+{k:"cat",label:"Category",type:"select",opts:Object.entries(CATS).map(([k,v])=>({v:k,l:v.l})),def:"other"},
+{k:"crit",label:"Critical?",type:"toggle",def:false}
+],onSave:v=>{save({...data,svcItems:[...data.svcItems,{id:uid(),...v,crit:v.crit?1:0}]})}})};
+return e("div",{style:S.pg,className:"fade-in"},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},e(SecT,{t:"Service Schedule"}),e("button",{style:S.ab,onClick:addCustom},"+ Add")),
+up.map(s=>{const cat=CATS[s.cat]||CATS.other;return e("div",{key:s.id,style:{...S.li,borderLeft:"4px solid "+(s.over?"#E74C3C":s.soon?"#F39C12":cat.c)},onClick:()=>logSvc(s)},
+e("div",{style:{flex:1}},
+e("div",{style:{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}},e("span",null,cat.i),e("span",{style:{fontWeight:600,fontSize:13}},s.name),s.crit?e("span",{style:{fontSize:9,background:"#E74C3C22",color:"#E74C3C",padding:"1px 5px",borderRadius:4}},"CRITICAL"):null),
+e("div",{style:{fontSize:11,color:"#888",marginTop:4}},(s.ik>0?"Every "+nl(s.ik)+" km":"")+(s.ik>0&&s.im>0?" or ":"")+(s.im>0?s.im+" months":"")),
+e("div",{style:{fontSize:11,color:"#666",marginTop:2}},s.ld?"Last: "+fd(s.ld)+" @ "+nl(s.lk)+" km":"⚠ Never serviced — tap to log")),
+e("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4}},e(Badge,{type:s.over?"danger":s.soon?"warn":"ok"}),e("button",{style:S.lb,onClick:ev=>{ev.stopPropagation();logSvc(s)}},"LOG"))
+)})
+);
+}
+
+// ════════════════ PARTS INVENTORY ════════════════
+function Parts({data,veh,save,openM}){
+const[q,sq]=useState("");
+const add=()=>{openM({title:"Add Part",fields:[
+{k:"name",label:"Part Name",type:"text",def:""},{k:"pn",label:"Part Number (OEM/Aftermarket)",type:"text",def:""},
+{k:"cat",label:"Category",type:"select",opts:Object.entries(CATS).map(([k,v])=>({v:k,l:v.l})),def:"other"},
+{k:"qty",label:"Quantity",type:"number",def:"1"},{k:"cost",label:"Total Cost (PGK)",type:"number",def:""},
+{k:"sup",label:"Supplier",type:"text",def:""},{k:"date",label:"Purchase Date",type:"date",def:td()},
+{k:"notes",label:"Notes",type:"textarea",def:""}
+],onSave:v=>{save({...data,parts:[...data.parts,{id:uid(),vid:data.av,...v}]})}})};
+const fil=data.parts.filter(p=>p.vid===data.av).filter(p=>!q||[p.name,p.pn,p.sup,p.cat].some(f=>(f||"").toLowerCase().includes(q.toLowerCase()))).sort((a,b)=>new Date(b.date)-new Date(a.date));
+const tc=fil.reduce((s,p)=>s+(Number(p.cost)||0),0);
+return e("div",{style:S.pg,className:"fade-in"},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},e(SecT,{t:"Parts Inventory"}),e("button",{style:S.ab,onClick:add},"+ Add")),
+e("input",{type:"text",placeholder:"Search parts...",value:q,onChange:ev=>sq(ev.target.value),style:S.si}),
+e("div",{style:{...S.li,background:"linear-gradient(135deg,#1a1a2e,#16213e)",borderLeft:"4px solid #F1C40F"}},
+e("div",{style:{fontSize:11,color:"#aaa",letterSpacing:2}},"TOTAL ("+fil.length+" parts)"),
+e("div",{style:{fontWeight:800,color:"#F1C40F",fontSize:18}},fk(tc))),
+fil.length===0?e(Empty,{i:"📦",m:"No parts logged yet. Tap + to add."}):
+fil.map(p=>{const cat=CATS[p.cat]||CATS.other;return e("div",{key:p.id,style:{...S.li,borderLeft:"4px solid "+cat.c}},
+e("div",{style:{flex:1}},
+e("div",{style:{display:"flex",alignItems:"center",gap:6}},e("span",null,cat.i),e("span",{style:{fontWeight:600,fontSize:13}},p.name)),
+p.pn?e("div",{style:{fontSize:11,color:"#F1C40F",marginTop:2,fontFamily:"monospace"}},p.pn):null,
+e("div",{style:{fontSize:11,color:"#888",marginTop:2}},(p.sup?p.sup+" • ":"")+fd(p.date)+(p.qty&&p.qty>1?" • Qty: "+p.qty:"")),
+p.notes?e("div",{style:{fontSize:11,color:"#666",marginTop:2,fontStyle:"italic"}},p.notes):null),
+e("div",{style:{fontWeight:700,color:"#F1C40F",fontSize:14}},fk(p.cost)))})
+);
+}
+
+// ════════════════ REPAIR HISTORY ════════════════
+function Repairs({data,veh,save,openM}){
+const add=()=>{openM({title:"Log Repair",fields:[
+{k:"desc",label:"Repair Description",type:"text",def:""},
+{k:"cat",label:"Category",type:"select",opts:Object.entries(CATS).map(([k,v])=>({v:k,l:v.l})),def:"other"},
+{k:"date",label:"Date",type:"date",def:td()},{k:"odo",label:"Odometer (km)",type:"number",def:veh.odometer},
+{k:"mech",label:"Mechanic / Workshop",type:"text",def:""},{k:"cost",label:"Total Cost (PGK)",type:"number",def:""},
+{k:"pused",label:"Parts Used",type:"textarea",def:""},{k:"notes",label:"Notes / Findings",type:"textarea",def:""}
+],onSave:v=>{
+const no=Math.max(Number(veh.odometer),Number(v.odo)||0);
+const nv=data.vehicles.map(x=>x.id===veh.id?{...x,odometer:no}:x);
+save({...data,repairs:[...data.repairs,{id:uid(),vid:veh.id,...v}],vehicles:nv});
+}})};
+const reps=data.repairs.filter(r=>r.vid===veh.id).sort((a,b)=>new Date(b.date)-new Date(a.date));
+const tc=reps.reduce((s,r)=>s+(Number(r.cost)||0),0);
+return e("div",{style:S.pg,className:"fade-in"},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},e(SecT,{t:"Repair History"}),e("button",{style:S.ab,onClick:add},"+ Log Repair")),
+e("div",{style:{...S.li,background:"linear-gradient(135deg,#1a1a2e,#16213e)",borderLeft:"4px solid #E67E22"}},
+e("div",{style:{fontSize:11,color:"#aaa",letterSpacing:2}},"TOTAL REPAIRS ("+reps.length+")"),
+e("div",{style:{fontWeight:800,color:"#E67E22",fontSize:18}},fk(tc))),
+reps.length===0?e(Empty,{i:"🔧",m:"No repairs logged yet. Tap + to record."}):
+reps.map(r=>{const cat=CATS[r.cat]||CATS.other;return e("div",{key:r.id,style:{...S.li,borderLeft:"4px solid "+cat.c}},
+e("div",{style:{flex:1}},
+e("div",{style:{display:"flex",alignItems:"center",gap:6}},e("span",null,cat.i),e("span",{style:{fontWeight:600,fontSize:13}},r.desc)),
+e("div",{style:{fontSize:11,color:"#888",marginTop:4}},fd(r.date)+(r.odo?" • "+nl(r.odo)+" km":"")+(r.mech?" • "+r.mech:"")),
+r.pused?e("div",{style:{fontSize:11,color:"#3498DB",marginTop:2}},"Parts: "+r.pused):null,
+r.notes?e("div",{style:{fontSize:11,color:"#666",marginTop:2,fontStyle:"italic"}},r.notes):null),
+e("div",{style:{fontWeight:700,color:"#F1C40F",fontSize:14}},fk(r.cost)))})
+);
+}
+
+// ════════════════ DIAGNOSTICS ════════════════
+function Diag({data,veh,save,openM}){
+const add=()=>{openM({title:"Log Diagnostic Code",fields:[
+{k:"code",label:"DTC Code (e.g. P0301)",type:"text",def:""},{k:"sys",label:"System",type:"select",opts:DTC_SYS.map(s=>({v:s,l:s})),def:DTC_SYS[0]},
+{k:"desc",label:"Description / Meaning",type:"text",def:""},
+{k:"sev",label:"Severity",type:"select",opts:[{v:"info",l:"Info"},{v:"warning",l:"Warning"},{v:"critical",l:"Critical"}],def:"warning"},
+{k:"st",label:"Status",type:"select",opts:[{v:"active",l:"Active"},{v:"pending",l:"Pending"},{v:"resolved",l:"Resolved"}],def:"active"},
+{k:"date",label:"Date Detected",type:"date",def:td()},{k:"odo",label:"Odometer (km)",type:"number",def:veh.odometer},
+{k:"action",label:"Action Taken",type:"textarea",def:""},{k:"notes",label:"Notes",type:"textarea",def:""}
+],onSave:v=>{save({...data,diag:[...data.diag,{id:uid(),vid:veh.id,...v}]})}})};
+const resolve=(d)=>{save({...data,diag:data.diag.map(x=>x.id===d.id?{...x,st:"resolved",rd:td()}:x)})};
+const ds=data.diag.filter(d=>d.vid===veh.id).sort((a,b)=>{const o={active:0,pending:1,resolved:2};return(o[a.st]-o[b.st])||(new Date(b.date)-new Date(a.date))});
+const ac=ds.filter(d=>d.st==="active").length,pe=ds.filter(d=>d.st==="pending").length;
+const sc={info:"#3498DB",warning:"#F39C12",critical:"#E74C3C"};
+return e("div",{style:S.pg,className:"fade-in"},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},e(SecT,{t:"Diagnostics / DTC"}),e("button",{style:S.ab,onClick:add},"+ Log Code")),
+e("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:16}},
+...[["Active",ac,"#E74C3C"],["Pending",pe,"#F39C12"],["Resolved",ds.length-ac-pe,"#2ECC71"]].map(([l,v,c])=>
+e("div",{key:l,style:{...S.ms,borderTop:"3px solid "+c}},e("div",{style:{fontSize:24,fontWeight:800,color:v>0?c:"#555"}},v),e("div",{style:{fontSize:10,color:"#999"}},l))
+)),
+ds.length===0?e(Empty,{i:"🔍",m:"No diagnostic codes logged. Tap + when you scan a code."}):
+ds.map(d=>e("div",{key:d.id,style:{...S.li,borderLeft:"4px solid "+(sc[d.sev]||"#999"),opacity:d.st==="resolved"?.5:1}},
+e("div",{style:{flex:1}},
+e("div",{style:{display:"flex",alignItems:"center",gap:8}},
+e("span",{style:{fontFamily:"monospace",fontWeight:800,fontSize:16,color:sc[d.sev]}},d.code),
+e("span",{style:{fontSize:9,padding:"2px 6px",borderRadius:4,fontWeight:700,background:(d.st==="active"?"#E74C3C":d.st==="pending"?"#F39C12":"#2ECC71")+"22",color:d.st==="active"?"#E74C3C":d.st==="pending"?"#F39C12":"#2ECC71"}},d.st.toUpperCase())),
+e("div",{style:{fontSize:12,color:"#ccc",marginTop:4}},d.desc),
+e("div",{style:{fontSize:11,color:"#888",marginTop:2}},d.sys+" • "+fd(d.date)+(d.odo?" • "+nl(d.odo)+" km":"")),
+d.action?e("div",{style:{fontSize:11,color:"#3498DB",marginTop:2}},"Action: "+d.action):null,
+d.notes?e("div",{style:{fontSize:11,color:"#666",marginTop:2,fontStyle:"italic"}},d.notes):null),
+d.st!=="resolved"?e("button",{style:{...S.lb,background:"#2ECC71"},onClick:()=>resolve(d)},"RESOLVE"):null
+))
+);
+}
+
+// ════════════════ VEHICLE SETTINGS ════════════════
+function VehSet({data,veh,save}){
+const[f,sf]=useState({...veh});
+const hs=()=>{const nv=data.vehicles.map(v=>v.id===veh.id?{...v,...f}:v);save({...data,vehicles:nv})};
+const addV=()=>{const n={...DEF_VEH,id:uid(),name:"New Vehicle",engine:"",model:"",rego:"",vin:"",year:"",color:"",odometer:0};save({...data,vehicles:[...data.vehicles,n],av:n.id});sf({...n})};
+const sw=(id)=>{save({...data,av:id});const v=data.vehicles.find(x=>x.id===id);if(v)sf({...v})};
+const reset=()=>{if(confirm("⚠️ This will erase ALL data. Are you sure?")){const d=getDefault();save(d);sf({...DEF_VEH})}};
+const flds=[["name","Vehicle Name"],["model","Model"],["engine","Engine"],["year","Year"],["color","Colour"],["drive","Drivetrain"],["rego","Registration"],["vin","VIN / Chassis No."],["odometer","Current Odometer (km)","number"],["oilGrade","Oil Grade (Recommended)"],["oilCapChange","Oil Capacity (Drain Only)"],["oilCapFilter","Oil Capacity (With Filter)"]];
+return e("div",{style:S.pg,className:"fade-in"},
+e(SecT,{t:"Vehicle Details"}),
+data.vehicles.length>1?e("div",{style:{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}},
+data.vehicles.map(v=>e("button",{key:v.id,onClick:()=>sw(v.id),style:{...S.lb,background:v.id===data.av?"#E74C3C":"#333",padding:"6px 14px"}},v.name))
+):null,
+e("div",{style:S.fc},
+flds.map(([k,l,t])=>e("div",{key:k,style:{marginBottom:12}},e("label",{style:S.fl},l),
+e("input",{type:t||"text",value:f[k]||"",onChange:ev=>sf({...f,[k]:ev.target.value}),style:S.fi}))),
+e("button",{style:{...S.ab,width:"100%",padding:12,marginTop:8},onClick:hs},"Save Vehicle Details")
+),
+e("div",{style:{marginTop:24}},e(SecT,{t:"Manage"}),
+e("button",{style:{...S.ab,width:"100%",padding:12,marginBottom:8,background:"#2ECC71"},onClick:addV},"+ Add Another Vehicle"),
+e("button",{style:{...S.ab,width:"100%",padding:12,background:"#333",color:"#E74C3C",border:"1px solid #E74C3C33"},onClick:reset},"Reset All Data"),
+),
+e("div",{style:{marginTop:24}},e(SecT,{t:"Pre-loaded Service Schedule"}),
+e("div",{style:{fontSize:11,color:"#888",marginBottom:8}},"Based on Toyota Mark X 4GR-FSE 2.5L V6 — intervals are general guidelines. PNG heat/humidity: use 5W-30 or 10W-30."),
+DEF_SVC.map(si=>{const cat=CATS[si.cat]||CATS.other;return e("div",{key:si.id,style:{...S.li,padding:"8px 12px"}},
+e("span",{style:{fontSize:12}},cat.i+" "+si.name),
+e("span",{style:{fontSize:11,color:"#888"}},(si.ik>0?si.ik/1e3+"k km":"")+(si.ik>0&&si.im>0?" / ":"")+(si.im>0?si.im+"mo":""))
+)}))
+);
+}
+
+// ════════════════ MAIN APP ════════════════
+function App(){
+const[data,setData]=useState(null);
+const[tab,setTab]=useState("dashboard");
+const[modal,setModal]=useState(null);
+
+useEffect(()=>{const d=loadData();setData(d||getDefault())},[]);
+const save=useCallback(d=>{setData(d);saveData(d)},[]);
+
+if(!data)return e("div",{style:{...S.app,display:"flex",alignItems:"center",justifyContent:"center"}},
+e("div",{style:{textAlign:"center"}},e("div",{style:{fontSize:48,marginBottom:16}},"🔧"),e("div",{style:{fontFamily:"monospace",color:"#E74C3C",fontSize:14,letterSpacing:3}},"LOADING...")));
+
+const veh=data.vehicles.find(v=>v.id===data.av)||data.vehicles[0];
+const openM=cfg=>setModal(cfg);
+const closeM=()=>setModal(null);
+
+// Header
+const header=e("header",{style:S.hdr},
+e("div",{style:{display:"flex",alignItems:"center",gap:12}},
+e("div",{style:S.logo},"🏎️"),
+e("div",null,
+e("div",{style:S.htitle},"AUTO SERVICE MANAGER"),
+e("div",{style:S.hsub,onClick:()=>setTab("vehicle")},veh.name+" "+(veh.year||"")+(veh.color?" • "+veh.color:"")+(veh.rego?" • "+veh.rego:""))
+)),
+e("div",null,e("div",{style:S.odo,onClick:()=>setTab("vehicle")},
+e("span",{style:{fontSize:10,opacity:.6}},"ODO"),
+e("span",{style:{fontWeight:700}},(veh.odometer?nl(veh.odometer):"---")+" km")
+))
+);
+
+// Nav
+const navItems=[["dashboard","📊","Dash"],["schedule","📅","Service"],["parts","📦","Parts"],["repairs","🔧","Repairs"],["diagnostics","🔍","DTC"]];
+const nav=e("nav",{style:S.nav},navItems.map(([id,ic,lb])=>
+e("button",{key:id,onClick:()=>setTab(id),style:{...S.nb,...(tab===id?S.nba:{})}},e("span",{style:{fontSize:20}},ic),e("span",{style:{fontSize:10,marginTop:2}},lb))
+));
+
+// Content
+let content;
+if(tab==="dashboard")content=e(Dash,{data,veh,go:setTab});
+else if(tab==="schedule")content=e(Sched,{data,veh,save,openM});
+else if(tab==="parts")content=e(Parts,{data,veh,save,openM});
+else if(tab==="repairs")content=e(Repairs,{data,veh,save,openM});
+else if(tab==="diagnostics")content=e(Diag,{data,veh,save,openM});
+else if(tab==="vehicle")content=e(VehSet,{data,veh,save});
+
+return e("div",{style:S.app},
+header,
+e("main",{style:S.main},content),
+nav,
+modal?e(Modal,{cfg:modal,onClose:closeM}):null
+);
+}
+
+// ════════════════ MOUNT ════════════════
+ReactDOM.createRoot(document.getElementById("root")).render(e(App));
+</script>
+</body>
+</html>
