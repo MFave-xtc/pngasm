@@ -197,7 +197,35 @@ index.html
 - **All data stays on your device.** Nothing is sent to any server.
 - Data is stored in your browser's `localStorage`.
 - Clearing browser data will erase the app data.
-- To back up, you can manually copy the localStorage entry `pisc-auto-svc-v2` from your browser's developer tools.
+
+### Backup & Restore
+
+The app includes built-in export/import functionality (found in **Vehicle Settings → Data Backup**):
+
+**Export:**
+- Tap **📤 Export Backup (JSON)** to download a timestamped backup file
+- File is named `autosvc_backup_<vehicle>_<date>.json`
+- Contains all vehicles, service history, parts, repairs, and diagnostic codes
+- Keep backups on your phone, Google Drive, USB, or email them to yourself
+
+**Import:**
+- Tap **📥 Import Backup (JSON)** to restore from a backup file
+- The app validates the file structure before importing
+- Shows a summary of what will be imported (vehicles, records, parts, etc.)
+- Confirms before overwriting — you won't lose data by accident
+
+**Backup file format:**
+```json
+{
+  "_meta": {
+    "app": "Auto Service Manager",
+    "version": "2.0.0",
+    "exported": "2025-09-13T10:30:00.000Z",
+    "vehicle": "Toyota Mark X 2004"
+  },
+  "data": { ... }
+}
+```
 
 ---
 
@@ -226,7 +254,7 @@ This app was designed with Papua New Guinea driving conditions in mind:
 
 ## Roadmap
 
-- [ ] Data export/import (JSON backup & restore)
+- [x] Data export/import (JSON backup & restore)
 - [ ] Photo attachments for receipts and repairs
 - [ ] Cost-per-km analytics
 - [ ] Service reminder notifications

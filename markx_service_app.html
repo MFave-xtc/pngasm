@@ -316,10 +316,61 @@ d.st!=="resolved"?e("button",{style:{...S.lb,background:"#2ECC71"},onClick:()=>r
 // ════════════════ VEHICLE SETTINGS ════════════════
 function VehSet({data,veh,save}){
 const[f,sf]=useState({...veh});
+const[impMsg,setImpMsg]=useState(null);
+const fileRef=useRef(null);
 const hs=()=>{const nv=data.vehicles.map(v=>v.id===veh.id?{...v,...f}:v);save({...data,vehicles:nv})};
 const addV=()=>{const n={...DEF_VEH,id:uid(),name:"New Vehicle",engine:"",model:"",rego:"",vin:"",year:"",color:"",odometer:0};save({...data,vehicles:[...data.vehicles,n],av:n.id});sf({...n})};
 const sw=(id)=>{save({...data,av:id});const v=data.vehicles.find(x=>x.id===id);if(v)sf({...v})};
 const reset=()=>{if(confirm("⚠️ This will erase ALL data. Are you sure?")){const d=getDefault();save(d);sf({...DEF_VEH})}};
+
+// ── Export ──
+const exportData=()=>{
+const vehName=(veh.name||"vehicle").replace(/[^a-zA-Z0-9]/g,"_");
+const dateStr=new Date().toISOString().split("T")[0];
+const filename="autosvc_backup_"+vehName+"_"+dateStr+".json";
+const exportObj={_meta:{app:"Auto Service Manager",version:VER,exported:new Date().toISOString(),vehicle:veh.name+" "+(veh.year||"")},data:data};
+const blob=new Blob([JSON.stringify(exportObj,null,2)],{type:"application/json"});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+setImpMsg({type:"ok",text:"✅ Exported: "+filename});setTimeout(()=>setImpMsg(null),4000);
+};
+
+// ── Import ──
+const importData=(ev)=>{
+const file=ev.target.files&&ev.target.files[0];
+if(!file){return}
+const reader=new FileReader();
+reader.onload=(re)=>{
+try{
+const parsed=JSON.parse(re.target.result);
+// Support both wrapped {_meta,data} and raw data formats
+const importedData=parsed.data||parsed;
+// Validate structure
+if(!importedData.vehicles||!Array.isArray(importedData.vehicles)){throw new Error("Invalid backup: missing vehicles array")}
+if(!importedData.svcItems||!Array.isArray(importedData.svcItems)){throw new Error("Invalid backup: missing service items")}
+const vCount=importedData.vehicles.length;
+const svcCount=(importedData.svcHist||[]).length;
+const partsCount=(importedData.parts||[]).length;
+const repCount=(importedData.repairs||[]).length;
+const diagCount=(importedData.diag||[]).length;
+const summary=vCount+" vehicle(s), "+svcCount+" service log(s), "+partsCount+" part(s), "+repCount+" repair(s), "+diagCount+" DTC(s)";
+if(confirm("Import this backup?\n\n"+summary+"\n\n⚠️ This will REPLACE all current data.")){
+save(importedData);
+const v=importedData.vehicles.find(x=>x.id===importedData.av)||importedData.vehicles[0];
+sf({...v});
+setImpMsg({type:"ok",text:"✅ Imported successfully: "+summary});
+setTimeout(()=>setImpMsg(null),5000);
+}
+}catch(err){
+setImpMsg({type:"err",text:"❌ Import failed: "+err.message});
+setTimeout(()=>setImpMsg(null),5000);
+}
+};
+reader.readAsText(file);
+// Reset file input so same file can be re-selected
+if(fileRef.current)fileRef.current.value="";
+};
+
 const flds=[["name","Vehicle Name"],["model","Model"],["engine","Engine"],["year","Year"],["color","Colour"],["drive","Drivetrain"],["rego","Registration"],["vin","VIN / Chassis No."],["odometer","Current Odometer (km)","number"],["oilGrade","Oil Grade (Recommended)"],["oilCapChange","Oil Capacity (Drain Only)"],["oilCapFilter","Oil Capacity (With Filter)"]];
 return e("div",{style:S.pg,className:"fade-in"},
 e(SecT,{t:"Vehicle Details"}),
@@ -331,6 +382,30 @@ flds.map(([k,l,t])=>e("div",{key:k,style:{marginBottom:12}},e("label",{style:S.f
 e("input",{type:t||"text",value:f[k]||"",onChange:ev=>sf({...f,[k]:ev.target.value}),style:S.fi}))),
 e("button",{style:{...S.ab,width:"100%",padding:12,marginTop:8},onClick:hs},"Save Vehicle Details")
 ),
+// ── Data Backup Section ──
+e("div",{style:{marginTop:24}},e(SecT,{t:"Data Backup"}),
+e("div",{style:{fontSize:11,color:"#888",marginBottom:12}},"Export your service records as a JSON file. Import a backup to restore data on a new device."),
+// Status message
+impMsg?e("div",{style:{...S.li,borderLeft:"4px solid "+(impMsg.type==="ok"?"#2ECC71":"#E74C3C"),marginBottom:8,background:impMsg.type==="ok"?"#2ECC7111":"#E74C3C11"}},
+e("div",{style:{fontSize:12,color:impMsg.type==="ok"?"#2ECC71":"#E74C3C",fontWeight:600}},impMsg.text)
+):null,
+// Export button
+e("button",{style:{...S.ab,width:"100%",padding:12,marginBottom:8,background:"#3498DB"},onClick:exportData},"📤 Export Backup (JSON)"),
+// Import button + hidden file input
+e("input",{ref:fileRef,type:"file",accept:".json",onChange:importData,style:{display:"none"}}),
+e("button",{style:{...S.ab,width:"100%",padding:12,marginBottom:8,background:"#E67E22"},onClick:()=>{if(fileRef.current)fileRef.current.click()}},"📥 Import Backup (JSON)"),
+// Stats
+e("div",{style:{...S.li,background:"#111",borderLeft:"4px solid #555",marginTop:8}},
+e("div",{style:{flex:1}},
+e("div",{style:{fontSize:10,color:"#888",letterSpacing:2,marginBottom:6}},"CURRENT DATA SUMMARY"),
+e("div",{style:{fontSize:11,color:"#ccc",lineHeight:1.8}},
+"Vehicles: "+data.vehicles.length,e("br"),
+"Service history logs: "+(data.svcHist||[]).length,e("br"),
+"Parts: "+(data.parts||[]).length,e("br"),
+"Repairs: "+(data.repairs||[]).length,e("br"),
+"Diagnostic codes: "+(data.diag||[]).length
+)))),
+// ── Manage Section ──
 e("div",{style:{marginTop:24}},e(SecT,{t:"Manage"}),
 e("button",{style:{...S.ab,width:"100%",padding:12,marginBottom:8,background:"#2ECC71"},onClick:addV},"+ Add Another Vehicle"),
 e("button",{style:{...S.ab,width:"100%",padding:12,background:"#333",color:"#E74C3C",border:"1px solid #E74C3C33"},onClick:reset},"Reset All Data"),
