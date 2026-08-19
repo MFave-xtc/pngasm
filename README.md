@@ -2,10 +2,10 @@
 
 > A lightweight, offline-capable web app for tracking vehicle services, parts, repairs, and diagnostic codes. Built for real-world use in Papua New Guinea.
 
-![Version](https://img.shields.io/badge/version-2.0.0-E74C3C?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.0.0-E74C3C?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Mobile%20%7C%20PWA-2ECC71?style=flat-square)
-![Size](https://img.shields.io/badge/size-~30KB-F1C40F?style=flat-square)
+![Size](https://img.shields.io/badge/size-~47KB-F1C40F?style=flat-square)
 
 ---
 
@@ -14,6 +14,24 @@
 A single-file web application that helps you manage everything about servicing your car — built specifically around a **Toyota Mark X (GRX130)** with the **4GR-FSE 2.5L V6** engine, but expandable to any vehicle.
 
 No server. No database. No account. No internet required after first load. Just open the file and start tracking.
+
+---
+
+## What's new in v3.0.0
+
+**Corrected vehicle record.** The model year was previously recorded as 2004. The GRX130 is the second-generation Mark X, launched late 2009, so the year is now `2010 (est)` pending confirmation from an auction sheet or build plate. The odometer is seeded at 73,452 km.
+
+**Acquisition baseline.** The car was bought from Destiny Motors Ltd on 11 August 2025 at 14,000 km, having been imported via MV Kyowa Orchid and released from Motukea on 30 July 2025. Recording that baseline lets the app separate the vehicle's light Japanese life from its working life in Port Moresby.
+
+**Duty-cycle awareness.** From the acquisition baseline the app now derives a real km-per-month rate — currently around 4,850 km/month, or 159 km/day. Every service item with a distance interval gets a projected due date from that rate, so the schedule warns on distance rather than on the calendar. This matters: at this rate every kilometre threshold lands long before its month equivalent, and a purely time-based schedule would show items as fine when they are already well overdue.
+
+**Tyre module.** New tab tracking each corner with brand, pattern, size, load and speed rating, DOT date code, origin and condition. The DOT code is parsed into a build week and year and an age in years. The module audits the set and flags mismatched brands, mixed speed ratings, mixed sizes, age-expired rubber, damaged tyres, winter compounds fitted in the tropics, and unassigned positions.
+
+**Compliance card.** Registration/CTP and safety inspection expiry dates with days remaining.
+
+**Honest "no record" state.** Items with no service history now read `NO RECORD` in grey rather than `OVERDUE` in red. Only genuinely overdue items show red, so the dashboard means something from day one.
+
+**Non-destructive migration.** Existing saved data upgrades in place. Service history, parts, repairs and DTC logs are preserved; only missing fields are filled.
 
 ---
 
@@ -66,8 +84,17 @@ No server. No database. No account. No internet required after first load. Just 
 - Status tracking: Active → Pending → Resolved
 - Action taken and notes fields
 
+### 🛞 Tyres
+- One record per corner: position, brand, pattern, size, load/speed rating, origin
+- DOT date code parsed to build week, year, and age in years
+- Condition tracking: in service / damaged / spare / retired
+- Automatic set audit — mismatched brands, mixed speed ratings, mixed sizes, age-expired rubber, damaged tyres, winter compound in tropical use, unconfirmed positions
+- Danger-level flags surface on the dashboard
+
 ### ⚙️ Vehicle Settings
 - Pre-loaded with Toyota Mark X GRX130 details
+- Acquisition date and odometer baseline, driving the duty-cycle calculation
+- Registration and safety inspection expiry dates
 - Fields: name, model, engine, year, colour, drivetrain, rego, VIN, odometer
 - Oil specifications (grade, drain capacity, filter capacity)
 - **Multi-vehicle support** — add and switch between vehicles
@@ -84,11 +111,31 @@ No server. No database. No account. No internet required after first load. Just 
 | Engine | 4GR-FSE 2.5L V6 Direct Injection |
 | Engine No. | 4GR-0746430 |
 | Chassis/VIN | GRX130-6042716 |
-| Registration | CBN 043 |
+| Acquired | 11 Aug 2025 @ 14,000 km (Destiny Motors Ltd) |
+| Current odometer | 73,452 km |
+| Duty cycle | ~4,850 km/month |
+| Registration | CBN 043 (CTP expires 02 Aug 2027) |
 | Colour | White |
 | Oil Grade (PNG) | 5W-30 / 10W-30 |
 | Oil Capacity (drain) | 5.9L |
 | Oil Capacity (with filter) | 6.3L |
+
+---
+
+## Tyres As Fitted
+
+Verified from sidewall photographs on 19 August 2026.
+
+| Qty | Brand / Pattern | Size | Rating | DOT | Age | Note |
+|-----|-----------------|------|--------|-----|-----|------|
+| 3 | Bridgestone Blizzak VRX2 | 215/60R16 | 95Q | 4219 | ~6.9 yrs | Studless winter, made in Japan. One shows shoulder chunking and tread/sidewall separation. |
+| 1 | Joyroad | 215/60R16 | 95V | 0825 | ~1.5 yrs | Different brand, compound and speed rating to the other three. |
+
+Three findings worth acting on. The set is mismatched across brand, compound and speed rating, which means the axles behave differently under braking and in the wet. The Blizzaks are approaching seven years old, and a studless winter compound in Port Moresby heat ages faster than that figure suggests — the chunking on one of them is the compound failing, not tread wear. And the whole car is limited by its lowest speed rating, which is the Q at 160 km/h.
+
+Replacement target: 215/60R16, **H or V rated**, summer or all-season pattern, all four together.
+
+**Reading a DOT code:** the last four digits of the DOT stamp are the build date. `4219` means week 42 of 2019. Inspect from five years, replace by ten regardless of tread depth.
 
 ---
 
@@ -112,6 +159,27 @@ No server. No database. No account. No internet required after first load. Just 
 | 14 | Tyre Rotation | 10,000 | 6 | |
 | 15 | Wheel Alignment | 20,000 | 12 | |
 | 16 | Power Steering Fluid | 60,000 | 36 | |
+
+### What those intervals mean at ~4,850 km/month
+
+The kilometre intervals above are correct manufacturer figures. The *month* figures are the ones that mislead on a car working this hard, because every distance threshold arrives long before its calendar equivalent. Real cadence:
+
+| Item | Interval | Real cadence at current rate |
+|------|----------|------------------------------|
+| Engine oil & filter | 5,000 km | **~every 31 days** |
+| Cabin/pollen filter | 15,000 km | ~every 3 months |
+| Air filter | 20,000 km | ~every 4 months |
+| Tyre rotation | 10,000 km | ~every 2 months |
+| Wheel alignment | 20,000 km | ~every 4 months |
+| Brake fluid | 40,000 km | ~every 8 months |
+| Coolant flush | 40,000 km | ~every 8 months |
+| Brake pads — front | 40,000 km | ~every 8 months |
+| Brake pads — rear | 50,000 km | ~every 10 months |
+| Transmission fluid | 60,000 km | ~every 12 months |
+| Spark plugs | 60,000 km | ~every 12 months |
+
+The app computes these live from the odometer and acquisition baseline, so the projections stay accurate as the driving rate changes.
+
 
 > Intervals are general guidelines. PNG heat and humidity may require shorter oil change intervals. Always consult your workshop.
 

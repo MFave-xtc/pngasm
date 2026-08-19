@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AutoSvc">
 <meta name="description" content="Toyota Mark X 4GR-FSE Service Manager — PNG Edition">
-<title>Auto Service Manager — Mark X</title>
+<title>Auto Service Manager — Mark X (GRX130)</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏎️</text></svg>">
 <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiQXV0byBTZXJ2aWNlIE1hbmFnZXIiLCJzaG9ydF9uYW1lIjoiQXV0b1N2YyIsInN0YXJ0X3VybCI6Ii4iLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsImJhY2tncm91bmRfY29sb3IiOiIjMGQwZDBkIiwidGhlbWVfY29sb3IiOiIjMGQwZDBkIn0=">
 <style>
@@ -34,9 +34,23 @@ input,select,textarea,button{font-family:inherit;outline:none}
 const e=React.createElement,{useState,useEffect,useCallback,useRef}=React;
 
 // ════════════════ CONFIG ════════════════
-const SK="pisc-auto-svc-v2",VER="2.0.0";
+const SK="pisc-auto-svc-v2",VER="3.0.0";
 
-const DEF_VEH={id:"v1",name:"Toyota Mark X",model:"Mark X GRX130 Sedan (RWD)",engine:"4GR-FSE 2.5L V6 Direct Injection (Eng# 4GR-0746430)",year:"2004",rego:"CBN 043",vin:"GRX130-6042716",color:"White",drive:"RWD",odometer:0,oilCapChange:"5.9L",oilCapFilter:"6.3L",oilGrade:"5W-30 / 10W-30 (PNG)"};
+const DEF_VEH={id:"v1",name:"Toyota Mark X",model:"Mark X GRX130 Sedan (RWD)",engine:"4GR-FSE 2.5L V6 Direct Injection (Eng# 4GR-0746430)",year:"2010 (est)",rego:"CBN 043",vin:"GRX130-6042716",color:"White",drive:"RWD",odometer:73452,oilCapChange:"5.9L",oilCapFilter:"6.3L",oilGrade:"5W-30 / 10W-30 (PNG)",
+acqDate:"2025-08-11",acqOdo:14000,acqNote:"Purchased from Destiny Motors Ltd, Waigani. Inv 25080010, K32,000. Imported via MV Kyowa Orchid, released Motukea 30 Jul 2025.",
+regoExp:"2027-08-02",inspExp:"2027-01-31"};
+
+// Tyres as fitted — verified from sidewall photographs 19 Aug 2026.
+// Positions marked "?" need confirming with a walk-around.
+const DEF_TYRE=[
+{id:"t1",vid:"v1",pos:"?",brand:"Bridgestone",model:"Blizzak VRX2",size:"215/60R16",rating:"95Q",dot:"4219",origin:"Japan",type:"winter",cond:"in-service",fitOdo:"",fitDate:"",notes:"Studless winter compound. Q rating = 160 km/h max. Not suited to tropical use."},
+{id:"t2",vid:"v1",pos:"?",brand:"Bridgestone",model:"Blizzak VRX2",size:"215/60R16",rating:"95Q",dot:"4219",origin:"Japan",type:"winter",cond:"in-service",fitOdo:"",fitDate:"",notes:"Studless winter compound. Q rating = 160 km/h max."},
+{id:"t3",vid:"v1",pos:"?",brand:"Bridgestone",model:"Blizzak VRX2",size:"215/60R16",rating:"95Q",dot:"4219",origin:"Japan",type:"winter",cond:"damaged",fitOdo:"",fitDate:"",notes:"SHOULDER CHUNKING + tread/sidewall separation observed 19 Aug 2026. Remove from service."},
+{id:"t4",vid:"v1",pos:"?",brand:"Joyroad",model:"—",size:"215/60R16",rating:"95V",dot:"0825",origin:"",type:"summer",cond:"in-service",fitOdo:"",fitDate:"",notes:"Odd tyre out. Different brand, compound and speed rating to the other three."}
+];
+
+const TCOND={"in-service":{l:"In service",c:"#2ECC71"},"damaged":{l:"Damaged",c:"#E74C3C"},"spare":{l:"Spare",c:"#3498DB"},"retired":{l:"Retired",c:"#666"}};
+const TPOS=[{v:"?",l:"? — Unassigned"},{v:"FL",l:"FL — Front Left"},{v:"FR",l:"FR — Front Right"},{v:"RL",l:"RL — Rear Left"},{v:"RR",l:"RR — Rear Right"},{v:"SP",l:"SP — Spare"}];
 
 const DEF_SVC=[
 {id:"s1",name:"Engine Oil & Filter (6.3L — 5W-30/10W-30)",ik:5000,im:6,cat:"engine",crit:1},
@@ -73,11 +87,55 @@ const fk=v=>v?"K "+Number(v).toLocaleString("en",{minimumFractionDigits:2,maximu
 const db=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
 const td=()=>new Date().toISOString().split("T")[0];
 const nl=n=>n?Number(n).toLocaleString():"0";
+const mb=(a,b)=>{const d1=new Date(a),d2=new Date(b);return (d2.getFullYear()-d1.getFullYear())*12+(d2.getMonth()-d1.getMonth())+(d2.getDate()-d1.getDate())/30.44};
+
+// DOT week/year code "4219" -> {week:42, year:2019, date, ageYears}
+function dotParse(dot){
+if(!dot)return null;
+const s=String(dot).trim();
+if(!/^\d{4}$/.test(s))return null;
+const wk=Number(s.slice(0,2)),yy=Number(s.slice(2));
+if(wk<1||wk>53)return null;
+// 4-digit DOT codes began in 2000; assume 20xx
+const year=2000+yy;
+const d=new Date(year,0,1+(wk-1)*7);
+return{week:wk,year:year,date:d,ageYears:(new Date()-d)/(365.25*864e5)};
+}
+
+// Duty cycle: km per month since acquisition (falls back to whole-of-life)
+function dutyCycle(veh){
+const odo=Number(veh.odometer)||0;
+const ao=Number(veh.acqOdo)||0,ad=veh.acqDate;
+if(!ad||odo<=ao)return null;
+const m=mb(ad,new Date());
+if(m<0.5)return null;
+const kmpm=(odo-ao)/m;
+return{kmpm:kmpm,kmpd:kmpm/30.44,months:m,driven:odo-ao,since:ad};
+}
 
 // ════════════════ STORAGE (localStorage) ════════════════
 function loadData(){try{const s=localStorage.getItem(SK);return s?JSON.parse(s):null}catch(e){return null}}
 function saveData(d){try{localStorage.setItem(SK,JSON.stringify(d))}catch(e){console.error("Save failed",e)}}
-function getDefault(){return{v:VER,vehicles:[{...DEF_VEH}],av:"v1",svcItems:[...DEF_SVC],svcHist:[],parts:[],repairs:[],diag:[]}}
+function getDefault(){return{v:VER,vehicles:[{...DEF_VEH}],av:"v1",svcItems:[...DEF_SVC],svcHist:[],parts:[],repairs:[],diag:[],tyres:DEF_TYRE.map(t=>({...t}))}}
+
+// Non-destructive upgrade of older saved data
+function migrate(d){
+if(!d)return getDefault();
+let ch=false;
+if(!Array.isArray(d.tyres)){d.tyres=DEF_TYRE.map(t=>({...t}));ch=true}
+d.vehicles=(d.vehicles||[]).map(v=>{
+if(v.vin===DEF_VEH.vin){
+if(!Number(v.odometer)){v.odometer=DEF_VEH.odometer;ch=true}
+if(!v.acqDate){v.acqDate=DEF_VEH.acqDate;v.acqOdo=DEF_VEH.acqOdo;v.acqNote=DEF_VEH.acqNote;ch=true}
+if(!v.regoExp){v.regoExp=DEF_VEH.regoExp;v.inspExp=DEF_VEH.inspExp;ch=true}
+if(v.year==="2004"){v.year=DEF_VEH.year;ch=true}
+}
+if(v.acqOdo===undefined){v.acqOdo="";v.acqDate=v.acqDate||"";ch=true}
+return v});
+if(d.v!==VER){d.v=VER;ch=true}
+if(ch)saveData(d);
+return d;
+}
 
 // ════════════════ SERVICE CALC ════════════════
 function calcSvc(data,veh){
@@ -89,8 +147,16 @@ const lk=last?Number(last.odo):0,ld=last?last.date:null;
 const ks=odo-lk,ds=ld?db(ld,new Date()):9999;
 const ko=si.ik>0?ks>=si.ik:false,mo=si.im>0?ds>=si.im*30:false;
 const ksn=si.ik>0?ks>=si.ik*.85:false,msn=si.im>0?ds>=si.im*30*.85:false;
-return{...si,ld,lk,over:ko||mo,soon:ksn||msn};
-}).sort((a,b)=>(b.over-a.over)||(b.soon-a.soon)||(b.crit-a.crit));
+// Distance-aware projection: at the vehicle's real km/day rate, how many
+// days until the km threshold lands? This is what matters on a high-use car.
+const dc=dutyCycle(veh);
+let etaDays=null,kmLeft=null;
+if(si.ik>0){kmLeft=si.ik-ks;if(dc&&dc.kmpd>0)etaDays=Math.round(kmLeft/dc.kmpd)}
+const proj=etaDays!==null&&etaDays<=30&&etaDays>0;
+const unlogged=!last;
+return{...si,ld,lk,ks,ds,kmLeft:unlogged?null:kmLeft,etaDays:unlogged?null:etaDays,
+unlogged,over:unlogged?false:(ko||mo),soon:unlogged?false:(ksn||msn||proj)};
+}).sort((a,b)=>(b.over-a.over)||(b.soon-a.soon)||(a.unlogged-b.unlogged)||(b.crit-a.crit));
 }
 
 // ════════════════ STYLES ════════════════
@@ -104,7 +170,7 @@ odo:{background:"#1a1a1a",border:"1px solid #333",borderRadius:8,padding:"6px 10
 main:{flex:1,paddingBottom:80,overflowY:"auto"},
 pg:{padding:16},
 nav:{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:480,background:"linear-gradient(180deg,#1a1a1a,#111)",borderTop:"1px solid #222",display:"flex",justifyContent:"space-around",padding:"6px 0 10px",zIndex:100},
-nb:{background:"none",border:"none",color:"#666",display:"flex",flexDirection:"column",alignItems:"center",padding:"4px 12px",cursor:"pointer",borderRadius:8,fontSize:10},
+nb:{background:"none",border:"none",color:"#666",display:"flex",flexDirection:"column",alignItems:"center",padding:"4px 7px",cursor:"pointer",borderRadius:8,fontSize:10},
 nba:{color:"#E74C3C"},
 sg:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12},
 sc:{background:"#151515",border:"1px solid #222",borderRadius:10,padding:14,cursor:"pointer"},
@@ -128,7 +194,7 @@ mx:{background:"none",border:"none",color:"#888",fontSize:18,cursor:"pointer",pa
 // ════════════════ COMPONENTS ════════════════
 function SecT({t}){return e("div",{style:{fontSize:11,letterSpacing:3,color:"#E74C3C",fontWeight:700,textTransform:"uppercase",marginBottom:12,fontFamily:"monospace"}},t)}
 function Empty({i,m}){return e("div",{style:{textAlign:"center",padding:"40px 20px",color:"#555"}},e("div",{style:{fontSize:40,marginBottom:12}},i),e("div",{style:{fontSize:13}},m))}
-function Badge({type}){const m={danger:["OVERDUE","#E74C3C"],warn:["DUE SOON","#F39C12"],ok:["OK","#2ECC71"]};const[t,c]=m[type]||m.ok;return e("span",{style:{...S.bd,background:c+"22",color:c}},t)}
+function Badge({type}){const m={danger:["OVERDUE","#E74C3C"],warn:["DUE SOON","#F39C12"],ok:["OK","#2ECC71"],none:["NO RECORD","#7f8c8d"]};const[t,c]=m[type]||m.ok;return e("span",{style:{...S.bd,background:c+"22",color:c}},t)}
 
 // ════════════════ MODAL ════════════════
 function Modal({cfg,onClose}){
@@ -175,11 +241,50 @@ e("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}},
 ...[["Grade (PNG)",veh.oilGrade||"5W-30","#F1C40F"],["Drain Only",veh.oilCapChange||"5.9L","#3498DB"],["With Filter",veh.oilCapFilter||"6.3L","#2ECC71"]].map(([l,v,c])=>
 e("div",{key:l,style:{textAlign:"center"}},e("div",{style:{fontSize:10,color:"#888"}},l),e("div",{style:{fontSize:14,fontWeight:700,color:c,marginTop:2}},v))
 ))),
+// Duty cycle card
+(()=>{const dc=dutyCycle(veh);if(!dc)return null;
+const hi=dc.kmpm>=3000;
+return e("div",{style:{...S.sc,marginBottom:16,background:"#111",border:"1px solid "+(hi?"#E74C3C44":"#2a2a2a"),cursor:"default"}},
+e("div",{style:{fontSize:10,letterSpacing:2,color:hi?"#E74C3C":"#3498DB",fontWeight:700,marginBottom:10}},"📈 DUTY CYCLE — HOW HARD THIS CAR WORKS"),
+e("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}},
+...[["km / month",Math.round(dc.kmpm).toLocaleString(),hi?"#E74C3C":"#F1C40F"],
+["km / day",Math.round(dc.kmpd).toLocaleString(),"#3498DB"],
+["driven since buy",nl(Math.round(dc.driven)),"#2ECC71"]].map(([l,v,c])=>
+e("div",{key:l,style:{textAlign:"center"}},e("div",{style:{fontSize:9,color:"#888"}},l),e("div",{style:{fontSize:15,fontWeight:700,color:c,marginTop:2}},v)))),
+e("div",{style:{fontSize:10,color:"#777",marginTop:10,lineHeight:1.5,textAlign:"center"}},
+"Since "+fd(dc.since)+" ("+dc.months.toFixed(1)+" months)"+(hi?" — heavy commercial use. Distance thresholds land long before calendar ones.":"")))
+})(),
+
+// Tyre alerts
+(()=>{const tl=(data.tyres||[]).filter(t=>t.vid===veh.id);if(!tl.length)return null;
+const{flags}=tyreAudit(tl);const dz=flags.filter(f=>f.s==="danger");
+if(!dz.length)return null;
+return e("div",{style:{...S.sc,marginBottom:16,background:"#E74C3C11",border:"1px solid #E74C3C44"},onClick:()=>go("tyres")},
+e("div",{style:{fontSize:10,letterSpacing:2,color:"#E74C3C",fontWeight:700,marginBottom:8}},"🛞 TYRE ALERTS ("+dz.length+")"),
+dz.slice(0,3).map((f,i)=>e("div",{key:i,style:{fontSize:11,color:"#ddd",marginBottom:4,lineHeight:1.4}},"• "+f.t+" — "+f.d)),
+dz.length>3?e("div",{style:{fontSize:10,color:"#888",marginTop:4}},"+"+(dz.length-3)+" more — tap to view"):null)
+})(),
+
+// Compliance
+(()=>{if(!veh.regoExp&&!veh.inspExp)return null;
+const rows=[["Registration / CTP",veh.regoExp],["Safety inspection",veh.inspExp]].filter(r=>r[1]);
+return e("div",{style:{...S.sc,marginBottom:16,background:"#111",border:"1px solid #2a2a2a",cursor:"default"}},
+e("div",{style:{fontSize:10,letterSpacing:2,color:"#F1C40F",fontWeight:700,marginBottom:10}},"📋 COMPLIANCE"),
+rows.map(([l,d])=>{const days=db(new Date(),d);const c=days<0?"#E74C3C":days<30?"#F39C12":"#2ECC71";
+return e("div",{key:l,style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"5px 0",fontSize:12}},
+e("span",{style:{color:"#aaa"}},l),
+e("span",{style:{color:c,fontWeight:600}},fd(d)+"  ("+(days<0?Math.abs(days)+"d overdue":days+"d")+")"))}))
+})(),
+
 e(SecT,{t:"Upcoming / Overdue Services"}),
-up.length===0?e(Empty,{i:"✅",m:"No upcoming services. Log service history to enable tracking."}):
-up.slice(0,6).map(s=>e("div",{key:s.id,style:{...S.li,borderLeft:"4px solid "+(s.over?"#E74C3C":s.soon?"#F39C12":"#2ECC71")}},
-e("div",{style:{flex:1}},e("div",{style:{fontWeight:600,fontSize:13}},s.name),e("div",{style:{fontSize:11,color:"#888",marginTop:2}},s.ld?"Last: "+fd(s.ld)+" @ "+nl(s.lk)+" km":"Never serviced")),
-e("div",{style:{textAlign:"right"}},e(Badge,{type:s.over?"danger":s.soon?"warn":"ok"}))
+(()=>{const act=up.filter(s=>s.over||s.soon);return act.length===0?
+e("div",{style:{...S.li,borderLeft:"4px solid #2ECC71",background:"#2ECC7111",cursor:"default"}},
+e("div",{style:{fontSize:12,color:"#2ECC71",fontWeight:600}},up.some(s=>s.unlogged)?"No confirmed overdue items. Log past services to start tracking.":"✅ Everything up to date")):null})(),
+up.filter(s=>s.over||s.soon).slice(0,6).map(s=>e("div",{key:s.id,style:{...S.li,borderLeft:"4px solid "+(s.over?"#E74C3C":s.soon?"#F39C12":s.unlogged?"#7f8c8d":"#2ECC71")}},
+e("div",{style:{flex:1}},e("div",{style:{fontWeight:600,fontSize:13}},s.name),
+e("div",{style:{fontSize:11,color:"#888",marginTop:2}},s.ld?"Last: "+fd(s.ld)+" @ "+nl(s.lk)+" km":"Never serviced"),
+s.etaDays!==null&&!s.over?e("div",{style:{fontSize:10,color:s.etaDays<=30?"#F39C12":"#666",marginTop:2}},"≈ "+s.etaDays+" days at current rate ("+nl(s.kmLeft)+" km to go)"):null),
+e("div",{style:{textAlign:"right"}},e(Badge,{type:s.over?"danger":s.soon?"warn":s.unlogged?"none":"ok"}))
 )),
 e(SecT,{t:"Recent Activity"}),
 recent.length===0?e(Empty,{i:"📝",m:"No activity yet. Start logging repairs and parts."}):
@@ -208,12 +313,14 @@ const addCustom=()=>{openM({title:"Add Custom Service Item",fields:[
 ],onSave:v=>{save({...data,svcItems:[...data.svcItems,{id:uid(),...v,crit:v.crit?1:0}]})}})};
 return e("div",{style:S.pg,className:"fade-in"},
 e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},e(SecT,{t:"Service Schedule"}),e("button",{style:S.ab,onClick:addCustom},"+ Add")),
-up.map(s=>{const cat=CATS[s.cat]||CATS.other;return e("div",{key:s.id,style:{...S.li,borderLeft:"4px solid "+(s.over?"#E74C3C":s.soon?"#F39C12":cat.c)},onClick:()=>logSvc(s)},
+up.map(s=>{const cat=CATS[s.cat]||CATS.other;return e("div",{key:s.id,style:{...S.li,borderLeft:"4px solid "+(s.over?"#E74C3C":s.soon?"#F39C12":s.unlogged?"#7f8c8d":cat.c)},onClick:()=>logSvc(s)},
 e("div",{style:{flex:1}},
 e("div",{style:{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}},e("span",null,cat.i),e("span",{style:{fontWeight:600,fontSize:13}},s.name),s.crit?e("span",{style:{fontSize:9,background:"#E74C3C22",color:"#E74C3C",padding:"1px 5px",borderRadius:4}},"CRITICAL"):null),
 e("div",{style:{fontSize:11,color:"#888",marginTop:4}},(s.ik>0?"Every "+nl(s.ik)+" km":"")+(s.ik>0&&s.im>0?" or ":"")+(s.im>0?s.im+" months":"")),
-e("div",{style:{fontSize:11,color:"#666",marginTop:2}},s.ld?"Last: "+fd(s.ld)+" @ "+nl(s.lk)+" km":"⚠ Never serviced — tap to log")),
-e("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4}},e(Badge,{type:s.over?"danger":s.soon?"warn":"ok"}),e("button",{style:S.lb,onClick:ev=>{ev.stopPropagation();logSvc(s)}},"LOG"))
+e("div",{style:{fontSize:11,color:"#666",marginTop:2}},s.ld?"Last: "+fd(s.ld)+" @ "+nl(s.lk)+" km":"⚠ Never serviced — tap to log"),
+s.etaDays!==null?e("div",{style:{fontSize:10,marginTop:3,color:s.etaDays<=0?"#E74C3C":s.etaDays<=30?"#F39C12":"#5a8"}},
+s.etaDays<=0?("⛔ "+nl(Math.abs(s.kmLeft))+" km past due"):("≈ "+s.etaDays+" days at your rate  •  "+nl(s.kmLeft)+" km to go")):null),
+e("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4}},e(Badge,{type:s.over?"danger":s.soon?"warn":s.unlogged?"none":"ok"}),e("button",{style:S.lb,onClick:ev=>{ev.stopPropagation();logSvc(s)}},"LOG"))
 )})
 );
 }
@@ -313,6 +420,88 @@ d.st!=="resolved"?e("button",{style:{...S.lb,background:"#2ECC71"},onClick:()=>r
 );
 }
 
+// ════════════════ TYRES ════════════════
+function tyreAudit(tyres){
+const act=tyres.filter(t=>t.cond==="in-service");
+const models=[...new Set(act.map(t=>(t.brand+" "+t.model).trim()))];
+const rates=[...new Set(act.map(t=>t.rating).filter(Boolean))];
+const sizes=[...new Set(act.map(t=>t.size).filter(Boolean))];
+const ages=act.map(t=>dotParse(t.dot)).filter(Boolean);
+const oldest=ages.length?Math.max(...ages.map(a=>a.ageYears)):null;
+const flags=[];
+if(models.length>1)flags.push({s:"danger",t:"Mismatched set",d:models.length+" different tyres fitted: "+models.join(", ")});
+if(rates.length>1)flags.push({s:"danger",t:"Mixed speed ratings",d:rates.join(" / ")+" — the car is limited by the lowest"});
+if(sizes.length>1)flags.push({s:"danger",t:"Mixed sizes",d:sizes.join(" / ")});
+if(oldest!==null&&oldest>=10)flags.push({s:"danger",t:"Beyond service life",d:"Oldest tyre is "+oldest.toFixed(1)+" years old. Replace regardless of tread."});
+else if(oldest!==null&&oldest>=6)flags.push({s:"danger",t:"Age-expired",d:"Oldest tyre is "+oldest.toFixed(1)+" years old. Tropical heat accelerates compound breakdown."});
+else if(oldest!==null&&oldest>=5)flags.push({s:"warn",t:"Inspect for age",d:"Oldest tyre is "+oldest.toFixed(1)+" years old. Check sidewalls for crazing."});
+tyres.filter(t=>t.cond==="damaged").forEach(t=>flags.push({s:"danger",t:"Damaged tyre",d:(t.pos!=="?"?t.pos+" — ":"")+t.brand+" "+t.model+": "+(t.notes||"remove from service")}));
+if(act.some(t=>t.type==="winter"))flags.push({s:"warn",t:"Winter tyres in the tropics",d:"Studless compound is designed for ice. It goes greasy and wears fast on hot bitumen."});
+if(act.some(t=>t.pos==="?"))flags.push({s:"warn",t:"Positions unconfirmed",d:"Walk around and assign each tyre to a corner so rotation can be tracked."});
+return{flags,oldest,models,act};
+}
+
+function Tyres({data,veh,save,openM}){
+const tyres=(data.tyres||[]).filter(t=>t.vid===veh.id);
+const{flags}=tyreAudit(tyres);
+const edit=(t)=>openM({title:t?"Edit Tyre":"Add Tyre",fields:[
+{k:"pos",label:"Position",type:"select",opts:TPOS,def:t?t.pos:"?"},
+{k:"brand",label:"Brand",type:"text",def:t?t.brand:""},
+{k:"model",label:"Model / Pattern",type:"text",def:t?t.model:""},
+{k:"size",label:"Size (e.g. 215/60R16)",type:"text",def:t?t.size:veh.tyreSize||"215/60R16"},
+{k:"rating",label:"Load / Speed (e.g. 95V)",type:"text",def:t?t.rating:""},
+{k:"dot",label:"DOT date code (4 digits, WWYY)",type:"text",def:t?t.dot:""},
+{k:"type",label:"Type",type:"select",opts:[{v:"summer",l:"Summer / All-season"},{v:"winter",l:"Winter / Studless"},{v:"at",l:"All-terrain"}],def:t?t.type:"summer"},
+{k:"cond",label:"Condition",type:"select",opts:Object.entries(TCOND).map(([k,v])=>({v:k,l:v.l})),def:t?t.cond:"in-service"},
+{k:"fitOdo",label:"Fitted at odometer (km)",type:"number",def:t?t.fitOdo:veh.odometer},
+{k:"fitDate",label:"Fitted date",type:"date",def:t?t.fitDate:td()},
+{k:"notes",label:"Notes",type:"textarea",def:t?t.notes:""}
+],onSave:v=>{
+const all=data.tyres||[];
+save({...data,tyres:t?all.map(x=>x.id===t.id?{...x,...v}:x):[...all,{id:uid(),vid:veh.id,...v}]});
+}});
+const del=(t)=>{if(confirm("Remove this tyre record?"))save({...data,tyres:(data.tyres||[]).filter(x=>x.id!==t.id)})};
+
+return e("div",{style:S.pg,className:"fade-in"},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}},e(SecT,{t:"Tyres"}),e("button",{style:S.ab,onClick:()=>edit(null)},"+ Add")),
+
+flags.length?e("div",{style:{marginBottom:16}},flags.map((f,i)=>{
+const c=f.s==="danger"?"#E74C3C":"#F39C12";
+return e("div",{key:i,style:{...S.li,display:"block",borderLeft:"4px solid "+c,background:c+"11",cursor:"default"}},
+e("div",{style:{fontSize:12,fontWeight:700,color:c,marginBottom:3}},(f.s==="danger"?"⛔ ":"⚠️ ")+f.t),
+e("div",{style:{fontSize:11,color:"#bbb",lineHeight:1.5}},f.d))
+})):e("div",{style:{...S.li,borderLeft:"4px solid #2ECC71",background:"#2ECC7111",cursor:"default",marginBottom:16}},
+e("div",{style:{fontSize:12,color:"#2ECC71",fontWeight:600}},"✅ Matched set, no age flags")),
+
+tyres.length===0?e(Empty,{i:"🛞",m:"No tyres logged. Tap + Add to record each corner."}):
+tyres.map(t=>{
+const a=dotParse(t.dot),cd=TCOND[t.cond]||TCOND["in-service"];
+const aged=a&&a.ageYears>=6;
+return e("div",{key:t.id,style:{...S.li,display:"block",borderLeft:"4px solid "+cd.c},onClick:()=>edit(t)},
+e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}},
+e("div",{style:{flex:1}},
+e("div",{style:{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}},
+e("span",{style:{fontFamily:"monospace",fontSize:11,background:"#333",color:"#fff",padding:"2px 6px",borderRadius:4,fontWeight:700}},t.pos||"?"),
+e("span",{style:{fontWeight:600,fontSize:13}},(t.brand||"")+" "+(t.model||"")),
+t.type==="winter"?e("span",{style:{fontSize:9,background:"#3498DB22",color:"#3498DB",padding:"1px 5px",borderRadius:4}},"❄️ WINTER"):null),
+e("div",{style:{fontSize:11,color:"#888",marginTop:4}},(t.size||"—")+(t.rating?"  •  "+t.rating:"")+(t.origin?"  •  "+t.origin:"")),
+e("div",{style:{fontSize:11,marginTop:2,color:aged?"#E74C3C":"#666"}},
+t.dot?("DOT "+t.dot+(a?"  •  wk "+a.week+" "+a.year+"  •  "+a.ageYears.toFixed(1)+" yrs old":"  •  unreadable code")):"No DOT code recorded"),
+t.notes?e("div",{style:{fontSize:11,color:"#777",marginTop:4,fontStyle:"italic",lineHeight:1.4}},t.notes):null),
+e("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:6}},
+e("span",{style:{...S.bd,background:cd.c+"22",color:cd.c}},cd.l.toUpperCase()),
+e("button",{style:{...S.lb,background:"#333",fontSize:9},onClick:ev=>{ev.stopPropagation();del(t)}},"DEL"))
+))}),
+
+e("div",{style:{marginTop:20,padding:12,background:"#111",border:"1px solid #222",borderRadius:8}},
+e("div",{style:{fontSize:10,letterSpacing:2,color:"#E74C3C",fontWeight:700,marginBottom:8}},"📖 READING A DOT CODE"),
+e("div",{style:{fontSize:11,color:"#999",lineHeight:1.7}},
+"The last four digits of the DOT stamp are the build date. ",
+e("strong",{style:{color:"#ccc"}},"4219"),
+" means week 42 of 2019. Inspect from 5 years, replace by 10 regardless of tread depth. In Port Moresby heat and UV, treat those thresholds as earlier rather than later."))
+);
+}
+
 // ════════════════ VEHICLE SETTINGS ════════════════
 function VehSet({data,veh,save}){
 const[f,sf]=useState({...veh});
@@ -353,9 +542,10 @@ const svcCount=(importedData.svcHist||[]).length;
 const partsCount=(importedData.parts||[]).length;
 const repCount=(importedData.repairs||[]).length;
 const diagCount=(importedData.diag||[]).length;
-const summary=vCount+" vehicle(s), "+svcCount+" service log(s), "+partsCount+" part(s), "+repCount+" repair(s), "+diagCount+" DTC(s)";
+const tyreCount=(importedData.tyres||[]).length;
+const summary=vCount+" vehicle(s), "+svcCount+" service log(s), "+partsCount+" part(s), "+repCount+" repair(s), "+diagCount+" DTC(s), "+tyreCount+" tyre(s)";
 if(confirm("Import this backup?\n\n"+summary+"\n\n⚠️ This will REPLACE all current data.")){
-save(importedData);
+save(migrate(importedData));
 const v=importedData.vehicles.find(x=>x.id===importedData.av)||importedData.vehicles[0];
 sf({...v});
 setImpMsg({type:"ok",text:"✅ Imported successfully: "+summary});
@@ -371,7 +561,8 @@ reader.readAsText(file);
 if(fileRef.current)fileRef.current.value="";
 };
 
-const flds=[["name","Vehicle Name"],["model","Model"],["engine","Engine"],["year","Year"],["color","Colour"],["drive","Drivetrain"],["rego","Registration"],["vin","VIN / Chassis No."],["odometer","Current Odometer (km)","number"],["oilGrade","Oil Grade (Recommended)"],["oilCapChange","Oil Capacity (Drain Only)"],["oilCapFilter","Oil Capacity (With Filter)"]];
+const flds=[["name","Vehicle Name"],["model","Model"],["engine","Engine"],["year","Year"],["color","Colour"],["drive","Drivetrain"],["rego","Registration"],["vin","VIN / Chassis No."],["odometer","Current Odometer (km)","number"],["acqDate","Acquired / Purchased On","date"],["acqOdo","Odometer At Acquisition (km)","number"],["regoExp","Registration Expires","date"],["inspExp","Safety Inspection Expires","date"],["oilGrade","Oil Grade (Recommended)"],["oilCapChange","Oil Capacity (Drain Only)"],["oilCapFilter","Oil Capacity (With Filter)"]];
+const dc=dutyCycle(f);
 return e("div",{style:S.pg,className:"fade-in"},
 e(SecT,{t:"Vehicle Details"}),
 data.vehicles.length>1?e("div",{style:{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}},
@@ -382,6 +573,14 @@ flds.map(([k,l,t])=>e("div",{key:k,style:{marginBottom:12}},e("label",{style:S.f
 e("input",{type:t||"text",value:f[k]||"",onChange:ev=>sf({...f,[k]:ev.target.value}),style:S.fi}))),
 e("button",{style:{...S.ab,width:"100%",padding:12,marginTop:8},onClick:hs},"Save Vehicle Details")
 ),
+dc?e("div",{style:{...S.li,marginTop:12,display:"block",borderLeft:"4px solid #3498DB",cursor:"default"}},
+e("div",{style:{fontSize:10,letterSpacing:2,color:"#3498DB",fontWeight:700,marginBottom:6}},"CALCULATED DUTY CYCLE"),
+e("div",{style:{fontSize:11,color:"#ccc",lineHeight:1.8}},
+"Driven since acquisition: "+nl(Math.round(dc.driven))+" km",e("br"),
+"Over: "+dc.months.toFixed(1)+" months",e("br"),
+"Rate: "+Math.round(dc.kmpm).toLocaleString()+" km/month ("+Math.round(dc.kmpd)+" km/day)"),
+f.acqNote?e("div",{style:{fontSize:10,color:"#777",marginTop:8,fontStyle:"italic",lineHeight:1.5}},f.acqNote):null
+):null,
 // ── Data Backup Section ──
 e("div",{style:{marginTop:24}},e(SecT,{t:"Data Backup"}),
 e("div",{style:{fontSize:11,color:"#888",marginBottom:12}},"Export your service records as a JSON file. Import a backup to restore data on a new device."),
@@ -403,7 +602,8 @@ e("div",{style:{fontSize:11,color:"#ccc",lineHeight:1.8}},
 "Service history logs: "+(data.svcHist||[]).length,e("br"),
 "Parts: "+(data.parts||[]).length,e("br"),
 "Repairs: "+(data.repairs||[]).length,e("br"),
-"Diagnostic codes: "+(data.diag||[]).length
+"Diagnostic codes: "+(data.diag||[]).length,e("br"),
+"Tyres logged: "+(data.tyres||[]).length
 )))),
 // ── Manage Section ──
 e("div",{style:{marginTop:24}},e(SecT,{t:"Manage"}),
@@ -425,7 +625,7 @@ const[data,setData]=useState(null);
 const[tab,setTab]=useState("dashboard");
 const[modal,setModal]=useState(null);
 
-useEffect(()=>{const d=loadData();setData(d||getDefault())},[]);
+useEffect(()=>{const d=loadData();setData(d?migrate(d):getDefault())},[]);
 const save=useCallback(d=>{setData(d);saveData(d)},[]);
 
 if(!data)return e("div",{style:{...S.app,display:"flex",alignItems:"center",justifyContent:"center"}},
@@ -450,7 +650,7 @@ e("span",{style:{fontWeight:700}},(veh.odometer?nl(veh.odometer):"---")+" km")
 );
 
 // Nav
-const navItems=[["dashboard","📊","Dash"],["schedule","📅","Service"],["parts","📦","Parts"],["repairs","🔧","Repairs"],["diagnostics","🔍","DTC"]];
+const navItems=[["dashboard","📊","Dash"],["schedule","📅","Service"],["tyres","🛞","Tyres"],["parts","📦","Parts"],["repairs","🔧","Repairs"],["diagnostics","🔍","DTC"]];
 const nav=e("nav",{style:S.nav},navItems.map(([id,ic,lb])=>
 e("button",{key:id,onClick:()=>setTab(id),style:{...S.nb,...(tab===id?S.nba:{})}},e("span",{style:{fontSize:20}},ic),e("span",{style:{fontSize:10,marginTop:2}},lb))
 ));
@@ -459,6 +659,7 @@ e("button",{key:id,onClick:()=>setTab(id),style:{...S.nb,...(tab===id?S.nba:{})}
 let content;
 if(tab==="dashboard")content=e(Dash,{data,veh,go:setTab});
 else if(tab==="schedule")content=e(Sched,{data,veh,save,openM});
+else if(tab==="tyres")content=e(Tyres,{data,veh,save,openM});
 else if(tab==="parts")content=e(Parts,{data,veh,save,openM});
 else if(tab==="repairs")content=e(Repairs,{data,veh,save,openM});
 else if(tab==="diagnostics")content=e(Diag,{data,veh,save,openM});
